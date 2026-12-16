@@ -31,7 +31,6 @@ from flask import Flask, jsonify, request, send_file, send_from_directory
 
 from bapta import __version__
 from bapta.config import AVAILABLE_APD_VALUES, AnalysisConfig, DEFAULT_APD_VALUES
-from bapta.pipeline import rebuild_run_outputs, run_batch_analysis
 from bapta.preflight import run_preflight
 from ui import native_dialog
 
@@ -142,6 +141,7 @@ class RunManager:
                         })
 
             try:
+                from bapta.pipeline import run_batch_analysis
                 run_batch_analysis(config, progress_cb=_progress, cancel_event=cancel_event)
                 with self.lock:
                     st = self.active.get(run_name)
@@ -314,6 +314,7 @@ class RunManager:
         if run_dir is None or not (run_dir / "run_info.json").exists():
             return None
         with self.rebuild_lock:
+            from bapta.pipeline import rebuild_run_outputs
             qc = rebuild_run_outputs(run_dir)
             qc["needs_rebuild"] = False
             (run_dir / "qc_state.json").write_text(json.dumps(qc, indent=2), encoding="utf-8")
@@ -334,7 +335,10 @@ class RunManager:
 def _build_condition_summary(wide_csv: Path, mode: str) -> list[dict[str, Any]]:
     if not wide_csv.exists() or wide_csv.stat().st_size == 0:
         return []
-    df = pd.read_csv(wide_csv)
+    try:
+        df = pd.read_csv(wide_csv)
+    except pd.errors.EmptyDataError:
+        return []
     if df.empty or "Folder" not in df.columns:
         return []
     base_col = "Ediast (mV)" if mode == "paced" else "MDP (mV)"

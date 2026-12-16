@@ -114,12 +114,12 @@ def compute_first_derivative(
 
     if filter_mode == "savgol" and n >= 7:
         si_ms = float(np.median(np.diff(time_ms)))
-        # ~0.6 ms window, odd, at least 5 samples and at most 15
+        # ~0.6 ms window, odd, at least 5 samples and at most 15; polyorder=2 avoids cubic ringing at sharp AP peaks
         win = max(5, min(15, int(round(0.6 / max(si_ms, 1e-6))) | 1))
         if win >= n:
             win = (n - 1) | 1
         if win >= 5:
-            dvdt = savgol_filter(voltage_mv, window_length=win, polyorder=3, deriv=1, delta=si_ms)
+            dvdt = savgol_filter(voltage_mv, window_length=win, polyorder=2, deriv=1, delta=si_ms)
             return time_ms.copy(), dvdt
 
     dt = np.diff(time_ms)
@@ -168,8 +168,15 @@ def find_peak_paced(
     voltage_mv: np.ndarray,
     stim_end_ms: float | None,
     peak_search_frac: float = 0.25,
+    stim_start_ms: float | None = None,
 ) -> tuple[int, float, float]:
-    """Find AP upstroke peak strictly after the stimulus pulse."""
+    """Find AP upstroke peak strictly after brief stimulus pulses.
+
+    For long current-injection protocols (> 5 ms pulse, e.g. human atrial CMs) where
+    the AP fires and peaks BEFORE the pulse ends, if the post-stimulus maximum lands
+    immediately at stim_end_ms (trace already falling), search back inside the pulse
+    after the initial 2 ms capacitive onset to capture the true overshoot peak.
+    """
     n = len(voltage_mv)
     start_idx = 0
     if stim_end_ms is not None and stim_end_ms > time_ms[0]:
@@ -185,6 +192,20 @@ def find_peak_paced(
 
     local_idx = int(np.argmax(voltage_mv[start_idx:end_idx]))
     peak_idx = start_idx + local_idx
+
+    # Long-pulse fallback: AP peaked inside the stimulus step (already falling at stim_end_ms)
+    if (
+        stim_start_ms is not None
+        and stim_end_ms is not None
+        and (stim_end_ms - stim_start_ms) > 5.0
+        and (float(time_ms[peak_idx]) - stim_end_ms) <= 1.0
+    ):
+        alt_start = int(np.searchsorted(time_ms, stim_start_ms + 2.0, side="left"))
+        alt_start = max(0, min(alt_start, end_idx - 2))
+        alt_idx = alt_start + int(np.argmax(voltage_mv[alt_start:end_idx]))
+        if voltage_mv[alt_idx] >= voltage_mv[peak_idx]:
+            peak_idx = alt_idx
+
     return peak_idx, float(time_ms[peak_idx]), float(voltage_mv[peak_idx])
 
 
@@ -194,48 +215,114 @@ def find_dvdt_max_paced(
     stim_end_ms: float | None,
     peak_time_ms: float,
     artifact_dip_vs: float = -1.0,
+    stim_start_ms: float | None = None,
 ) -> tuple[float, float]:
-    """Find maximum upstroke velocity dV/dt_max between stimulus end and AP peak."""
+    """Find maximum upstroke velocity dV/dt_max between stimulus end and AP peak.
+
+    Handles long current-injection pulses (> 5 ms) where the AP upstroke occurs during
+    the pulse (peak_time_ms <= stim_end_ms + 1 ms) by searching from stim_start_ms + 2 ms.
+    """
     if len(dvdt) == 0:
         return float("nan"), float("nan")
 
-    start_idx = 0
-    if stim_end_ms is not None and stim_end_ms > time_deriv[0]:
-        start_idx = int(np.searchsorted(time_deriv, stim_end_ms, side="left"))
-    end_idx = int(np.searchsorted(time_deriv, peak_time_ms, side="right"))
-    end_idx = max(start_idx + 1, min(len(dvdt), end_idx))
-    start_idx = min(start_idx, end_idx - 1)
+    def _search_range(t_lo: float | None, t_hi: float, apply_dip_guard: bool) -> tuple[float, float]:
+        s_idx = 0
+        if t_lo is not None and t_lo > time_deriv[0]:
+            s_idx = int(np.searchsorted(time_deriv, t_lo, side="left"))
+        e_idx = int(np.searchsorted(time_deriv, t_hi, side="right"))
+        e_idx = max(s_idx + 1, min(len(dvdt), e_idx))
+        s_idx = min(s_idx, e_idx - 1)
 
-    reg_t = time_deriv[start_idx:end_idx]
-    reg_dv = dvdt[start_idx:end_idx]
+        reg_t = time_deriv[s_idx:e_idx]
+        reg_dv = dvdt[s_idx:e_idx]
 
-    # Guard against residual negative stimulus recovery transient right after stim_end
-    neg_dips = np.where(reg_dv < artifact_dip_vs)[0]
-    if len(neg_dips) > 0:
-        first_dip = int(neg_dips[0])
-        if first_dip + 1 < len(reg_dv) and np.max(reg_dv[first_dip + 1 :]) > 5.0:
-            reg_t = reg_t[first_dip + 1 :]
-            reg_dv = reg_dv[first_dip + 1 :]
+        if apply_dip_guard:
+            neg_dips = np.where(reg_dv < artifact_dip_vs)[0]
+            if len(neg_dips) > 0:
+                first_dip = int(neg_dips[0])
+                if first_dip + 1 < len(reg_dv) and np.max(reg_dv[first_dip + 1 :]) > 5.0:
+                    reg_t = reg_t[first_dip + 1 :]
+                    reg_dv = reg_dv[first_dip + 1 :]
 
-    if len(reg_dv) == 0:
-        return float("nan"), float("nan")
-    best = int(np.argmax(reg_dv))
-    return float(reg_t[best]), float(reg_dv[best])
+        if len(reg_dv) == 0:
+            return float("nan"), float("nan")
+        best = int(np.argmax(reg_dv))
+        return float(reg_t[best]), float(reg_dv[best])
+
+    # Long-pulse case: AP peaked before or right at stim_end_ms
+    if (
+        stim_start_ms is not None
+        and stim_end_ms is not None
+        and (stim_end_ms - stim_start_ms) > 5.0
+        and peak_time_ms <= stim_end_ms + 1.0
+    ):
+        return _search_range(stim_start_ms + 2.0, peak_time_ms, apply_dip_guard=False)
+
+    t_best, dv_best = _search_range(stim_end_ms, peak_time_ms, apply_dip_guard=True)
+    if (
+        (not np.isfinite(dv_best) or dv_best < 2.0)
+        and stim_start_ms is not None
+        and stim_end_ms is not None
+        and (stim_end_ms - stim_start_ms) > 5.0
+    ):
+        t_alt, dv_alt = _search_range(stim_start_ms + 2.0, peak_time_ms, apply_dip_guard=False)
+        if np.isfinite(dv_alt) and dv_alt > dv_best:
+            return t_alt, dv_alt
+    return t_best, dv_best
 
 
 def find_neg_dvdt_max(
+    time_ms: np.ndarray,
+    voltage_mv: np.ndarray,
     time_deriv: np.ndarray,
     dvdt: np.ndarray,
     peak_time_ms: float,
+    repol_end_ms: float | None = None,
+    filter_mode: str = "none",
 ) -> tuple[float, float]:
-    """Find maximum repolarization velocity (-dV/dt_max) strictly AFTER the AP peak."""
-    if len(dvdt) == 0:
+    """Find maximum repolarization velocity (-dV/dt_max) strictly during AP repolarization.
+
+    Restricts the search to [peak_time_ms .. repol_end_ms] so late-diastolic artifacts
+    cannot corrupt -dV/dt_max. For ultra-high sampling rates (> 12.5 kHz, si < 0.08 ms),
+    uses a ~1 ms Savitzky-Golay derivative to prevent ADC quantization noise from
+    dominating slow Phase 3 repolarization.
+    """
+    if len(dvdt) == 0 or len(time_ms) < 3:
         return float("nan"), float("nan")
-    start_idx = int(np.searchsorted(time_deriv, peak_time_ms, side="right"))
+
+    si_ms = float(np.median(np.diff(time_ms[: min(len(time_ms), 25)])))
+    # High sampling rate (> 12.5 kHz): smooth repolarization derivative over ~1 ms
+    if filter_mode == "none" and si_ms > 0 and si_ms < 0.08:
+        p_idx = int(np.searchsorted(time_ms, peak_time_ms, side="left"))
+        e_idx = int(np.searchsorted(time_ms, repol_end_ms, side="right")) if repol_end_ms is not None else len(time_ms)
+        e_idx = min(len(time_ms), max(p_idx + 7, e_idx))
+        seg_t = time_ms[p_idx:e_idx]
+        seg_v = voltage_mv[p_idx:e_idx]
+        win = max(5, int(round(1.0 / si_ms)) | 1)
+        if win < len(seg_v):
+            dv_sm = savgol_filter(seg_v, window_length=win, polyorder=3, deriv=1, delta=si_ms)
+            # Exclude edge half-window right at the peak and end
+            pad = min(win // 2, len(dv_sm) // 4)
+            sub_t = seg_t[pad : len(dv_sm) - pad] if pad > 0 and len(dv_sm) > 2 * pad + 2 else seg_t
+            sub_dv = dv_sm[pad : len(dv_sm) - pad] if pad > 0 and len(dv_sm) > 2 * pad + 2 else dv_sm
+            if len(sub_dv) > 0:
+                best = int(np.argmin(sub_dv))
+                return float(sub_t[best]), float(sub_dv[best])
+
+    # When Savitzky-Golay derivative was applied globally, skip half the kernel width after peak
+    # so the filter window never straddles the sharp Phase 0 upstroke apex.
+    t_search_start = peak_time_ms
+    if filter_mode == "savgol" and si_ms > 0:
+        win = max(5, min(15, int(round(0.6 / max(si_ms, 1e-6))) | 1))
+        t_search_start = peak_time_ms + (win // 2 + 1) * si_ms
+
+    start_idx = int(np.searchsorted(time_deriv, t_search_start, side="right"))
     if start_idx >= len(dvdt):
         return float("nan"), float("nan")
-    reg_t = time_deriv[start_idx:]
-    reg_dv = dvdt[start_idx:]
+    end_idx = int(np.searchsorted(time_deriv, repol_end_ms, side="right")) if repol_end_ms is not None else len(dvdt)
+    end_idx = max(start_idx + 1, min(len(dvdt), end_idx))
+    reg_t = time_deriv[start_idx:end_idx]
+    reg_dv = dvdt[start_idx:end_idx]
     best = int(np.argmin(reg_dv))
     return float(reg_t[best]), float(reg_dv[best])
 
@@ -310,6 +397,7 @@ def measure_single_ap(
     peak_idx: int,
     config: AnalysisConfig,
     stim_end_ms: float | None = None,
+    stim_start_ms: float | None = None,
     abs_time_offset_ms: float = 0.0,
     is_paced: bool = True,
     rr_ms: float = float("nan"),
@@ -323,7 +411,12 @@ def measure_single_ap(
     t_deriv, dvdt = compute_first_derivative(time_ms, voltage_mv, filter_mode=config.dvdt_filter)
     if is_paced:
         dvdt_x, dvdt_y = find_dvdt_max_paced(
-            t_deriv, dvdt, stim_end_ms, peak_time_ms, artifact_dip_vs=config.dvdt_artifact_dip_vs
+            t_deriv,
+            dvdt,
+            stim_end_ms,
+            peak_time_ms,
+            artifact_dip_vs=config.dvdt_artifact_dip_vs,
+            stim_start_ms=stim_start_ms,
         )
     else:
         pre_mask = t_deriv <= peak_time_ms
@@ -335,18 +428,17 @@ def measure_single_ap(
         else:
             dvdt_x, dvdt_y = float("nan"), float("nan")
 
-    neg_dvdt_x, neg_dvdt_y = find_neg_dvdt_max(t_deriv, dvdt, peak_time_ms)
-
     # Time to Peak (TTP): from 10% upstroke crossing to peak (ECC Voltage_TTP_90 convention)
     ttp_ms = float("nan")
     if apa_mv > 1.0 and peak_idx > 0:
         up_start = 0
-        if is_paced and stim_end_ms is not None and stim_end_ms > time_ms[0]:
+        if is_paced and stim_start_ms is not None and stim_end_ms is not None and (stim_end_ms - stim_start_ms) > 5.0 and peak_time_ms <= stim_end_ms + 1.0:
+            up_start = min(peak_idx, int(np.searchsorted(time_ms, stim_start_ms, side="left")))
+        elif is_paced and stim_end_ms is not None and stim_end_ms > time_ms[0]:
             up_start = min(peak_idx, int(np.searchsorted(time_ms, stim_end_ms, side="left")))
         pre_t = time_ms[up_start : peak_idx + 1]
         pre_v = voltage_mv[up_start : peak_idx + 1]
         target_10 = ediast_mv + 0.10 * apa_mv
-        # Walk backwards from peak to find the continuous upstroke crossing 10% level
         below = np.where(pre_v <= target_10)[0]
         if len(below) > 0:
             last_below = int(below[-1])
@@ -389,6 +481,18 @@ def measure_single_ap(
     apd90 = apds_ms.get(90, float("nan"))
     apd30 = apds_ms.get(30, float("nan"))
     triangulation_ms = float(apd90 - apd30) if (np.isfinite(apd90) and np.isfinite(apd30)) else float("nan")
+
+    # Maximum repolarization velocity strictly inside the AP repolarization window
+    repol_end_ms = (peak_time_ms + apd90 + 30.0) if np.isfinite(apd90) else None
+    neg_dvdt_x, neg_dvdt_y = find_neg_dvdt_max(
+        time_ms,
+        voltage_mv,
+        t_deriv,
+        dvdt,
+        peak_time_ms,
+        repol_end_ms=repol_end_ms,
+        filter_mode=config.dvdt_filter,
+    )
 
     # EAD check during Phase 2-3
     has_ead, ead_rebound_mv = detect_ead(
@@ -785,7 +889,11 @@ def analyze_paced_recording(
         v = rec.sweeps_mv[:, s_idx]
         ediast = compute_ediast_paced(rec.time_ms, v, rec.stim_start_ms)
         peak_idx, _, _ = find_peak_paced(
-            rec.time_ms, v, rec.stim_end_ms, peak_search_frac=config.peak_search_frac
+            rec.time_ms,
+            v,
+            rec.stim_end_ms,
+            peak_search_frac=config.peak_search_frac,
+            stim_start_ms=rec.stim_start_ms,
         )
         beat = measure_single_ap(
             sweep_num=s_idx + 1,
@@ -795,6 +903,7 @@ def analyze_paced_recording(
             peak_idx=peak_idx,
             config=config,
             stim_end_ms=rec.stim_end_ms,
+            stim_start_ms=rec.stim_start_ms,
             abs_time_offset_ms=0.0,
             is_paced=True,
         )

@@ -288,8 +288,12 @@ def rebuild_run_outputs(run_dir: Path) -> dict[str, Any]:
     df_wide = _write_combined_tables(run_dir, qc_state.get("recordings", []), config)
 
     summary_plots = {}
+    plots_dir = run_dir / "plots"
+    if plots_dir.is_dir():
+        for old in plots_dir.glob("summary_*"):
+            old.unlink(missing_ok=True)
     if config.generate_plots and not df_wide.empty:
-        raw_plots = generate_summary_plots(df_wide, run_dir / "plots", config.recording_mode)
+        raw_plots = generate_summary_plots(df_wide, plots_dir, config.recording_mode)
         summary_plots = {
             k: {
                 "png": str(v["png"].relative_to(run_dir)),

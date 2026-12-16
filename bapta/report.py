@@ -292,6 +292,15 @@ def _condition_summary_rows(df: pd.DataFrame, mode: str) -> list[dict[str, str]]
     return rows
 
 
+def _safe_read_csv(path: Path) -> pd.DataFrame:
+    if not path.exists() or path.stat().st_size == 0:
+        return pd.DataFrame()
+    try:
+        return pd.read_csv(path)
+    except pd.errors.EmptyDataError:
+        return pd.DataFrame()
+
+
 def build_pdf_report(run_dir: Path) -> Path:
     """Build (or rebuild) report.pdf from a finished BAPTA run folder."""
     run_info_path = run_dir / "run_info.json"
@@ -300,7 +309,7 @@ def build_pdf_report(run_dir: Path) -> Path:
 
     run_info = json.loads(run_info_path.read_text(encoding="utf-8")) if run_info_path.exists() else {}
     qc_state = json.loads(qc_path.read_text(encoding="utf-8")) if qc_path.exists() else {"recordings": []}
-    df_wide = pd.read_csv(wide_csv) if wide_csv.exists() and wide_csv.stat().st_size > 0 else pd.DataFrame()
+    df_wide = _safe_read_csv(wide_csv)
 
     mode = run_info.get("config", {}).get("recording_mode", "paced")
     mode_label = "Paced (triggered)" if mode == "paced" else "Spontaneous (gap-free)"
@@ -442,7 +451,7 @@ def build_html_report(run_dir: Path) -> Path:
 
     run_info = json.loads(run_info_path.read_text(encoding="utf-8")) if run_info_path.exists() else {}
     qc_state = json.loads(qc_path.read_text(encoding="utf-8")) if qc_path.exists() else {"recordings": []}
-    df_wide = pd.read_csv(wide_csv) if wide_csv.exists() and wide_csv.stat().st_size > 0 else pd.DataFrame()
+    df_wide = _safe_read_csv(wide_csv)
 
     mode = run_info.get("config", {}).get("recording_mode", "paced")
     mode_label = "Paced (triggered)" if mode == "paced" else "Spontaneous (gap-free)"
