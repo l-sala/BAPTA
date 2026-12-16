@@ -1,0 +1,117 @@
+{
+  "meta": {
+    "name": "LS",
+    "version": "2.0.0",
+    "note": "Single source of truth. R and Python both read this file."
+  },
+
+  "font": {
+    "stack": ["Arial", "Helvetica", "Helvetica Neue", "Carlito", "Liberation Sans", "DejaVu Sans"]
+  },
+
+  "contexts": {
+    "print":       {"base_size_pt": 7.0,  "line_pt": 0.5, "tick_len_pt": 2.0, "point_pt": 3.0, "geom_line_pt": 0.8, "ref_panel_mm": 77},
+    "print_large": {"base_size_pt": 9.0,  "line_pt": 0.6, "tick_len_pt": 2.5, "point_pt": 3.5, "geom_line_pt": 1.0, "ref_panel_mm": 105},
+    "screen":      {"base_size_pt": 11.0, "line_pt": 0.8, "tick_len_pt": 3.0, "point_pt": 4.5, "geom_line_pt": 1.2, "ref_panel_mm": 102},
+    "slide":       {"base_size_pt": 14.0, "line_pt": 1.0, "tick_len_pt": 4.0, "point_pt": 6.0, "geom_line_pt": 1.6, "ref_panel_mm": 231},
+    "poster":      {"base_size_pt": 20.0, "line_pt": 1.5, "tick_len_pt": 5.0, "point_pt": 8.0, "geom_line_pt": 2.2, "ref_panel_mm": 368}
+  },
+
+  "scale": {
+    "axis_title": 1.0,
+    "legend_text": 0.95,
+    "legend_title": 0.95,
+    "strip_text": 1.0,
+    "plot_title": 1.15,
+    "annotation": 0.9
+  },
+
+  "palette": {
+    "names":  ["blue", "coral", "gold", "slate", "mint", "lilac", "teal", "rose"],
+    "pastel": ["#7BAFEF", "#E09994", "#EDCC8B", "#AEBEC6", "#B7DFC0", "#BAA3C4", "#68CBCD", "#F9B3CF"],
+    "deep":   ["#005E99", "#A52C33", "#997602", "#4E6C7A", "#418E5A", "#704A84", "#057477", "#C14381"],
+    "okabe_ito": ["#000000", "#E69F00", "#56B4E9", "#009E73", "#F0E442", "#0072B2", "#D55E00", "#CC79A7"],
+    "max_recommended": 5,
+    "max_usable": 6,
+    "sequential_py": "viridis",
+    "sequential_r": "viridis",
+    "diverging_py": "RdBu_r",
+    "diverging_r": "RdBu",
+    "cvd_note": "Worst-case CAM02-UCS separation under normal/deutan/protan/tritan at 100% severity: 3 cat=14.5, 4=14.5, 5=9.4, 6=7.0, 8=2.1. Okabe-Ito for reference: 5=13.8, 8=11.0. Use <=5 fills; >6 is not colour-vision safe."
+  },
+
+  "semantic": {
+    "control":   {"fill": "#AEBEC6", "line": "#4E6C7A"},
+    "case":      {"fill": "#E09994", "line": "#A52C33"},
+    "wt":        {"fill": "#AEBEC6", "line": "#4E6C7A"},
+    "mutant":    {"fill": "#7BAFEF", "line": "#005E99"},
+    "isogenic":  {"fill": "#B7DFC0", "line": "#418E5A"},
+    "vehicle":   {"fill": "#AEBEC6", "line": "#4E6C7A"},
+    "drug":      {"fill": "#B7DFC0", "line": "#418E5A"},
+    "highlight": {"fill": "#F9B3CF", "line": "#C14381"},
+    "muted":     {"fill": "#E4E4E4", "line": "#8C8C8C"}
+  },
+
+  "geom": {
+    "bar_width": 0.6,
+    "point_width": 0.25,
+    "point_alpha": 0.9,
+    "point_method": "quasirandom",
+    "point_stroke": "#000000",
+    "point_stroke_width_frac": 0.5,
+    "error": "se",
+    "error_width_frac": 0.3,
+    "error_colour": "#000000",
+    "mean_colour": null,
+    "bar_fill": "#DCE4E9",
+
+    "crossbar_width_frac": 0.8,
+    "crossbar_error_width_frac": 0.45,
+    "mean_lw_scale": 1.6,
+
+    "violin_width": 0.7,
+    "violin_trim": true,
+    "violin_alpha": 1.0,
+    "violin_points_default": "quasirandom",
+    "violin_crossbar_width_frac": 0.45,
+    "violin_scale": "width",
+    "box_width": 0.5,
+    "box_alpha": 1.0,
+    "box_points_default": "quasirandom",
+    "box_mean": true,
+    "ribbon_alpha": 0.25,
+    "ribbon_error": "se",
+    "paired_line_colour": "#8C8C8C",
+    "paired_line_alpha": 0.5,
+    "note_widths": "crossbar_* are fractions of bar_width; error bar caps are in DATA units in both languages, never in points."
+  },
+
+  "stroke": {
+    "scale_with_panel": true,
+    "chrome_per_pt_mm": 1.6,
+    "min_pt": 0.25,
+    "max_scale": 2.0,
+    "note": "Stroke width tracks PANEL width, not figure width. scale = panel_mm / context.ref_panel_mm, so a context drawn at its intended size gets exactly its line_pt. ref_panel_mm and chrome_per_pt_mm were measured from rendered figures in both languages, not estimated -- see tools/check_stroke_scale.py."
+  },
+
+  "axes": {
+    "border": true,
+    "grid": "none",
+    "ticks": "out",
+    "note": "border=true draws a full box around the panel (all four spines). Set border=false for L-shaped axes (left+bottom only)."
+  },
+
+  "figure": {
+    "width_mm": {"single": 89, "onehalf": 120, "double": 183, "slide": 254, "poster": 400},
+    "default_aspect": 0.75,
+    "dpi_raster": 600,
+    "dpi_screen": 150
+  },
+
+  "colors": {
+    "fg": "#000000",
+    "bg": "#FFFFFF",
+    "grid": "#DDDDDD",
+    "annotation": "#4D4D4D"
+  }
+}

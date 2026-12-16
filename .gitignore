@@ -3,3 +3,10 @@
 *.Rhistory
 /data/
 /output
+/results/
+.venv/
+__pycache__/
+*.pyc
+.pytest_cache/
+*.egg-info/
+.bapta_local.json

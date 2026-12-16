@@ -1,0 +1,33 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>BAPTA — Batch Action Potential Analyzer</title>
+  <link rel="icon" href="/ui/icon-32.png?v=2" sizes="32x32" type="image/png">
+  <link rel="apple-touch-icon" href="/ui/icon-180.png?v=2">
+  <link rel="stylesheet" href="/ui/app.css">
+  <script src="/ui/app.js" defer></script>
+</head>
+<body>
+  <header class="header">
+    <div class="header-inner">
+      <a class="logo-link" href="#analyze" id="logo-home" aria-label="BAPTA home">
+        <img class="logo-full" src="/ui/logo.jpg" alt="BAPTA — Batch Action PoTential Analyser">
+      </a>
+      <nav class="nav" aria-label="Views">
+        <button id="nav-analyze" class="nav-link is-active" type="button">Analyze</button>
+        <button id="nav-results" class="nav-link hidden" type="button">Results</button>
+        <button id="nav-runs" class="nav-link" type="button">Past runs</button>
+      </nav>
+    </div>
+  </header>
+
+  <main id="main" class="container" tabindex="-1">
+    <p class="muted">Loading...</p>
+  </main>
+
+  <div id="dialog-root"></div>
+  <div id="toasts" class="toasts" aria-live="polite"></div>
+</body>
+</html>

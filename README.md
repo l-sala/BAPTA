@@ -1,302 +1,171 @@
 ![](READMEimgs/20220908_AP_logo.jpg)
 
-# Batch Action PoTential Analyzer (BAPTA) - User Manual
-Luca Sala and Vladislav Leonov
+# Batch Action Potential Analyzer (BAPTA) v2.0
+
+**Luca Sala and Vladislav Leonov**
 
 ---
 
-BAPTA allows the automated analysis of triggered (Paced) and spontaneous (Gap-Free) cardiac action potentials (APs) from adult, neonatal and hiPSC-derived cardiomyocytes recorded with the patch-clamp technique. We hope this open source software tool might ease your scientific life and avoid you to spend nights analyzing cardiac APs!
+BAPTA automates batch analysis of **paced (triggered)** and **spontaneous (gap-free)** cardiac action potentials (APs) recorded by patch-clamp electrophysiology from adult, neonatal, nodal, and hiPSC-derived cardiomyocytes.
 
-**Important:** Current version of BAPTA works natively with Axon Binary Files (**.abf**). Compatibility with other systems is implemented via **.csv** or **.txt** formats. This software tool is and will remain open source - GPL v3.0 license.
+BAPTA v2.0 is built in Python with the same local web interface, pre-flight validation, `LS theme` publication figures, interactive QC review, and reproducible A4 PDF/HTML reports shared across the lab's software suite (`ECC`, `CultureMeter`, `AUTOMEA`). The original 2023 R Shiny release is preserved in [`legacy_R/`](legacy_R/) for manuscript reproducibility.
 
-### Knowledge of the parameters
+**Formats:** Native Axon Binary Files (**.abf** v1 and v2) plus **.csv** and **.txt** files. Open-source under **GPL v3.0**.
 
-BAPTA will extract the parameters listed in the table below. It is important to understand these parameters, so we provide below a brief description:
+---
 
-| Parameter                         | Abbreviation | Measure unit | Description                                                                                          
-|-----------------------------------|--------------|--------------|-----------------------------------------------------------------------------------------------------|
-| Action Potential (AP) Duration    | APD          | ms           | AP durations (APD) from peak to 10%-90% (step of 10%) of the repolarization phase.                  |
-| Maximum Diastolic Potential (**Only for Spontaneous APs**)  | MDP          | mV           | Most negative point in diastole for spontaneously beating CMs                                       |
-| Resting Membrane Potential      | Ediast       | mV           | Resting membrane potential for paced CMs                                                                          |
-| AP Amplitude                      | APA          | mV           | The span of the AP from the baseline to the peak                                                    |
-| AP Peak                           | Peak         | mV           | The max upstroke peak value reached by the AP                                                       |
-| Maximum upstroke velocity         | dV/dt_max    | V/s          | The maximum upstroke velocity of the depolarization phase of the AP                                 |
-| Maximum decay velocity            | -dV/dt_max   | V/s          | The maximum velocity reached in the repolarization phase of the AP                                  |
-| RR Intervals / Cycle length (**Only for spontaneous AP**)      | RR           | ms           | Time between two peaks of consequent APs                                |
-| Frequency  (**Only for spontaneous AP**)                       | Freq         | Hz           | Frequency at which AP occur                               |
-| Short Term Variability of the APD | SD1          | ms           | Short Term (beat-to-beat) Variability of the APD90 (point of 90% AP repolarization) [1-2].               |
-| Long Term Variability of the APD  | SD2          | ms           | Long Term Variability (longitudinal drift over time) of the APD90. [1-2] |
+## Extracted Parameters
+
+| Parameter | Column | Unit | Description |
+|---|---|---|---|
+| Action Potential Duration | `APD 5` … `APD 95` | ms | Sub-sample linearly interpolated duration from peak to X% repolarization (`APD 90` always included) |
+| Triangulation | `Triangulation (ms)` | ms | `APD90 - APD30`, repolarization shape / proarrhythmia marker |
+| Resting Membrane Potential | `Ediast (mV)` | mV | Pre-stimulus diastolic baseline (**paced**) |
+| Maximum Diastolic Potential | `MDP (mV)` | mV | Most negative diastolic potential between consecutive APs (**spontaneous**) |
+| AP Peak | `Peak (mV)` | mV | Maximum overshoot voltage post-stimulus |
+| AP Amplitude | `APA (mV)` | mV | `Peak - Ediast` (or `Peak - MDP`) |
+| Maximum Upstroke Velocity | `dV/dt max (V/s)` | V/s | Peak Phase 0 depolarization rate strictly between stimulus end and AP peak |
+| Maximum Repolarization Velocity | `Negative dV/dt max (V/s)` | V/s | Peak Phase 3 repolarization rate strictly post-peak |
+| Time to Peak | `TTP (ms)` | ms | Upstroke duration from 10% depolarization crossing to peak |
+| Cycle Length & Rate | `RR (ms)`, `Frequency (Hz)` | ms, Hz | Peak-to-peak interval and firing rate (**spontaneous**) |
+| Short-Term Variability | `SD1 (ms)` | ms | Beat-to-beat Poincaré variability of `APD90` (Heijman et al., 2013) |
+| Long-Term Variability | `SD2 (ms)` | ms | Longitudinal Poincaré dispersion of `APD90` (fixed single normalization in v2.0; see [`CHANGELOG.md`](CHANGELOG.md)) |
+| Automated QC Flags | `QC_Flags` | — | Flags suspected Phase 2–3 EADs, incomplete repolarization, depolarized baseline, low APA, or high `dV/dt` stimulus bleed-through |
 
 ![AP Parameters](READMEimgs/AP_Parameters-Intro.png)
 
-## How to use BAPTA
+---
 
-### Installation
+## Quick Start
 
-1.  Web browser: If you do not have a web browser please download and install a modern one, [Google Chrome](https://www.google.com/chrome/), [Firefox](https://www.mozilla.org/en-US/firefox/new/), Safari, [Brave](https://brave.com) are all supported;
+### Double-Click Launch (Recommended)
 
-2.  **R:** Download and install [R](https://cloud.r-project.org/) following the instructions for your specific operating system;
+- **macOS:** Double-click `BAPTA.command`
+- **Windows:** Double-click `BAPTA.bat`
 
-3.  **R-Studio:** Download and install [R-Studio](https://www.rstudio.com/products/rstudio/download/#download) following the instructions for your specific operating system;
+On first launch, the launcher automatically finds Python 3 (or creates a local `.venv` and installs `requirements.txt`) and opens the local web app in your browser at `http://127.0.0.1:8766`.
 
-4.  **BAPTA:** You can clone the repository via [GIT](https://github.com/l-sala/BAPTA.git) or download the zip archive from this page:
+### Manual Setup (Python 3.10+)
 
-    Press "Code" button -\> download ZIP -\> unzip archive to suitable directory.
+```bash
+git clone https://github.com/l-sala/BAPTA.git
+cd BAPTA
+pip install -r requirements.txt
+```
 
-![Download](READMEimgs/download.png)
+Launch the local web interface:
 
-### File Formats
+```bash
+python app.py
+# or:
+python -m bapta ui
+```
 
-BAPTA supports the following file formats:
+---
 
-1.  Axon Binary Files (**.abf**) - Paced and Gap-Free modes;
-2.  Comma Separated Values format (**.csv**) or (**.txt**) - Paced and Gap-Free mode;
+## Command-Line Interface (CLI)
 
-If you plan to use `.txt` and `.csv`, the data should be formatted as follows:
+Every analysis run in the web interface has an exact reproducible CLI equivalent shown via **Show command**:
 
-**Gap-Fee Mode:**
+```bash
+# 1. Pre-flight check before compute
+python -m bapta preflight --data demo_data/paced --mode paced
 
-Files should contain 2 columns in following order:
+# 2. Run paced batch analysis
+python -m bapta analyze --data demo_data/paced --output results/demo_paced --mode paced --apds 10,30,50,70,90
 
-1\. Time (s. or ms.); 2. Voltage (mV)
+# 3. Run spontaneous (gap-free) batch analysis
+python -m bapta analyze --data demo_data/spontaneous --output results/demo_spont --mode spontaneous --min-peak-height -10 --min-prominence 20
 
-| **Time_s**  | **Trace_mV** |
-|-------------|--------------|
-| 0           | -73.36       |
-| 2e-04       | -73.39       |
-| 2e-04       | -73.46       |
-| ...         | ...          |
+# 4. Rebuild combined CSVs, LS-theme summary plots, and reports after manual QC exclusions
+python -m bapta rebuild results/demo_paced
+```
 
-**Paced:**
+---
 
-Files should contain at least 2 columns in following order, with each column representing a different AP:
+## Data Organization & File Formats
 
-1\. Time (s or ms); 2. Voltage 1 (mV); 3. Voltage 2 (mV); ... ; n. Voltage n (mV). 
+### Folder Structure
 
-| **Time_s**     | **Trace_1\_mV** | **Trace_2\_mV** | **Trace_n\_mV** |
-|----------------|-----------------|-----------------|-----------------|
-| 0              | -73.36          | -76.53          | ...             |
-| 2e-04          | -73.39          | -76.57          | ...             |
-| 2e-04          | -73.46          | -76.53          | ...             |
-| ...            | ...             | ...             | ...             |
+Organize recordings into condition subfolders under a parent folder (or select a single condition folder directly):
 
-### Folder Structure Preparation (super important!)
+```
+my_experiment/
+├── GP_CTR_1Hz/
+│   ├── cell01.abf
+│   └── cell02.abf
+└── GP_DRUG_1Hz/
+    ├── cell03.abf
+    └── cell04.abf
+```
 
-In the root directory (BAPTA folder), find or create a folder named "***data***". All you recordings must be placed in the ***data*** folder. We have used specific directory naming conventions in order to generate automated [tidy data tables](https://cran.r-project.org/web/packages/tidyr/vignettes/tidy-data.html) for the analyses. Before starting the analysis, it is strongly recommended to properly divide files in the proper folders.
+Underscore-separated tokens (`Species_Condition_Frequency`) are automatically parsed into `Condition 1`, `Condition 2`, ... columns in `Combined Mean Values_wide.csv` and tidy `Combined Mean Values.csv`. Unequal token counts across folders are padded cleanly.
 
-**IMPORTANT:**
+### CSV / TXT Format
 
-Folder namings should follow this template, where the underscore `_` is used in the namigs to separate each condition.
+Delimiters (`,`, `;`, tab, whitespace) and optional header rows are detected automatically:
 
-<!-- -->
+- **Spontaneous (gap-free):** 2 columns — `Time (s or ms)`, `Voltage (mV)`
+- **Paced:** ≥ 2 columns — `Time (s or ms)`, `Sweep 1 (mV)`, `Sweep 2 (mV)`, ...
 
-    Species_Group_Condition1_Condition2_..._Condition`N`
+---
 
-![Folder Structure](READMEimgs/Folder_Structure.jpg)
+## Workflow & Quality Control
 
-It is mandatory to **create one folder for each pacing frequency and/or for each condition**. For example, if you have to analyse APs from Guinea Pig (`Species`) CMs, in control and in the presence of a drug (`Condition 1`) at two different pacing frequencies or drug concentrations (`Condition 2`), I recommend to create 4 folders with the following structure:
+1. **Choose folder:** Click **Choose folder...** (native Finder / Explorer dialog) or pick a bundled demo dataset (`demo_data/paced` or `demo_data/spontaneous`).
+2. **Pre-flight (`Check recordings`):** Validates readability, sampling rate, sweep counts, stimulus epochs (`pyabf` `sweepEpochs`/`sweepC`), and flags mode mismatches before computing.
+3. **Analyze (`Start analysis`):** Runs in the background with live progress, ETA, and clean cancellation. Every run writes to its own timestamped directory under `results/run_YYYY-MM-DD_HHMMSS/` so earlier runs are never overwritten.
+4. **QC review & rebuild:** Open any cell row to inspect its 4-panel `AP parameters & dV/dt`, `Steady-state selection`, `APD values`, and `Poincaré BVR` figures (arrow keys navigate cells). Exclude noisy or arrhythmic cells with an optional note, then click **Rebuild tables & report** to regenerate combined CSVs, `LS theme` vector plots, `run_report.html`, and `report.pdf` in seconds.
 
--   GP_CTR_Pacing.Frequency.1
--   GP_DRUG_Pacing.Frequency.1
--   GP_CTR_Pacing.Frequency.2
--   GP_DRUG_Pacing.Frequency.2
+---
 
-Another example:
+## Output Structure
 
--   iPSC_Vehicle
--   iPSC_Isoprenaline_1µM
--   iPSC_Isoprenaline_10µM
-
-From now on, these folders will be generically termed as `foldername`.
-
--  The `data` folder should not be modified while BAPTA is running.
-
--  Paced and Spontaneous files should be analysed in separate runs. at once. Analyze them separately!
-
-![Workflow](READMEimgs/Workflow.png)
-
-## How to launch it
-
-### macOS and Linux
-
--   Launch by double-clicking `BAPTA.sh`. This will open a Terminal window and load the Shiny app interface.
-
-![macOS](READMEimgs/macOS_sh.png)
-
-### Windows
-
--   Launch by double-clicking `app.R` in the main directory. This will load the Shiny app in RStudio;
--   In the top side of the RStudio window, click ▶️`Run App`. 
-
-![Windows](READMEimgs/Windows.png)
-
-### Interface
-
-Once the app has launched, you will have access to a simplified interface with three main choices:
-
-1.  Select Spontaneously Beating or Paced
-
-2.  Select the APDs for which you want quantitative data. APD90 is selected by default and is mandatory.
-
-3.  Select whether you want to save the representative traces or not.
-
-4.  Enter the number of APs that you want to be averaged at the steady state; the default is 5.
-
-5.  Enter the number of APs that you want to be used for SD1 and SD2 calculations; the default is 30.
-
-6.  Chose the file format of your input files.
-
-7.  **In case of .txt or .csv formats:** Provide information about the time units: seconds or milliseconds. 
-
-8.  **Spontaneous Beating only:** Enter the minimum voltage threshold.
-
-    -10 mV is the default value.
-
-9.  **Spontaneous Beating only:** Enter the the minimum cycle length between consequent AP.
-      
-    **Important:** This parameter significantly influence speed of the analysis. Default value is 100 ms meaning that spontaneous beating frequency 
-    expected to be less than 10 Hz. Better to provide closest value (if you not expect higher than 5Hz use 200 ms).
-
-10.  **Spontaneous Beating only:** Select this in case you want to save results of the analysis for the entire file or just for the APs at the steady state.
-
-After entering all the parameters, click **RUN** to start the analyses.
-
-![Interface](READMEimgs/Interface.png)
-
-## Analyses
-
-The tool will automatically create the analysis folders based on input folder names.
-
-### Analysis Folder Structure
-
-    .
-    └─── output
-        └─── analyses  
-            └─── `foldername`
-                  └─── APA
-                    └─── `filename` APA.csv 
-                    └─── ...  
-                  └─── APD
-                    └─── `filename`.csv
-                    └─── ...  
-                  └─── dVdt_max
-                    └─── `filename` dVdt_max.csv
-                    └─── ...  
-                  └─── Ediast
-                    └─── `filename` Ediast.csv
-                    └─── ...  
-                  └─── Negative_dVdt_max
-                    └─── `filename` Negative dVdt_max.csv
-                    └─── ...  
-                  └─── Peak
-                    └─── `filename` Peak.csv
-                    └─── ... 
-                  └─── Representative_Traces
-                    └─── `filename` Representative_Traces.csv
-                    └─── ...  
-                  └─── RR
-                    └─── `filename` RR.csv #Only for spontaneous AP
-                    └─── ...  
-                  └─── `foldername` Mean Values.csv
-            └─── Combined Mean Values.csv
-            └─── Combined Mean Values_wide.csv
-                  
-
-### Analysis Files
-
-The tool will generate the following analysis files:
-
-#### `foldername` Mean Values.csv
-
-(e.g. GP_CTR_Pacing.Frequency.1 Mean Values.csv)
-
-This file contains the mean values for all the parameters indicated above, for each of the analysed file. Specifically for APDs: according to the number of APD values chosen at the beginning of the analysis, more columns will be added to this table. If APD_10, APD_50, APD_90 are selected at the beginning, the table will have 3 additional columns.
-
-When the analysis is concluded, the script will create: **Combined Mean Values.csv** and **Combined Mean Values_wide.csv**. These files contain mean values across all traces in the analysis and are already formatted for statistics in free or commercial statistical software tools.
-
-### Steady State identification
-
-The tool identifies, within the time course of an AP file, the APs which have the lowest and most stable diastolic intervals. Among these, the tool generates groups of *N* (this number is customizable) subsequent APs. Among these groups, it will select the one characterised by lowest absolute APD_90 cumulative difference, and it will calculate and average all the parameters from these *N* APs. Default values for *N* are 5 for the calculation of AP parameters and 30 for STV calculations. With the exclusion of SD1 and SD2, each parameter will be calculated and described by a binary system of coordinates.
-
-## Plots
-
-For paced APs, BAPTA will generate the following plots:
-
-    .
-    └─── output
-        └─── img  
-              └─── `foldername` 
-                └─── `filename` AP Parameters.jpeg
-                └─── `filename` APD Values.jpeg
-                └─── `filename` BVR_APD90.jpeg
-                └─── `filename` SS Selection.jpeg
-
-![AP parameters](READMEimgs/AP_Parameters.jpeg)
-
-This plot is made by 4 panels: 1. Top left: the representative APs automatically selected by the tool. The black dots represent the APD90 of each AP. 2. Bottom left: the first derivative of the aforementioned APs, which clearly shows the max. repolarisation velocity (-dV/dt_max). 3. Top right: this panel helps the user to see whether the upstroke phase is clear or whether it has an artifact due to the stimulus pulse. 4. Bottom right: the first derivative of the zoomed-in APs. This helps the user to undestand whether the upstroke velocity (dV/dt_max) is correctly measured. Black dots indicate the dV/dt_Max points that have been used for the analyses.
-
-![Steady State selection](READMEimgs/SS_Selection.jpeg)
-
-This plot is very important: it shows the time course of APD90 (top) and Ediast (bottom); coloured in red are the points automatically selected for the subsequent AP analyses, while in green are indicated those selected for the STV analysis. The automatic selection is based on two parameters:
-
-1.  The polarisation of E_diast: the tool will select the APs in the most negative quantile (default 80%). which should be as much negative as possible. This filter may not be very useful for adult CMs, bt for stem cell-derived CMs I have noticed that more reliable APD values are obtained when negative Ediasts are used.
-2.  The variability of the APD90, which should be as minimum as possible for a proper steady state.
-
-![APD values](READMEimgs/APD_Values.jpeg)
-
-This plot may be useful to check whether all the selected AP values are at in a steady state. It may also be useful to get APD values in a glance.
-
-![Poincaré Plot APD90](READMEimgs/BVR_APD90.jpeg)
-
-This is the Poincaré plot used to calculate and visualize APD90 dispersion (SD1 and SD2) as previously done in [Altomare et al., Circulation: Arrhythmia & Electrophysiology, 2015](https://doi.org/10.1161/circep.114.002572).
-
-For Spontaneous APs, BAPTA will generate the following plots:
-
-    .
-    └─── output
-        └─── img  
-              └─── `foldername` 
-                └─── `filename` AP Overlaid Plot.jpeg
-                └─── `filename` APD Values.jpeg
-                └─── `filename` BVR_APD90.jpeg
-                └─── `filename` Gap Free.jpeg
-
-
-![Gap Free](READMEimgs/Spont_AP_GapFree.jpeg)
-
-This plot represents the whole timecourse of the recording and it can be used to visualize the whole recording and whether BAPTA has correctly picked up all the APs.
-
-![Overlaid](READMEimgs/Spont_AP_Overlaid.jpeg)
-
-This represents the overlay of all the APs identified by BAPTA in the gap free run.
-
-
-## Errors
-
-In case BAPTA identifies a file that can not be analysed, it will create a folder named **errors**. This folder will contain `error.csv`, where you may find detailed description about the inappropriate files. Moreover, to help the user understand the issue without using extenal software, BAPTA will include images of these files.
-
-    .
-    └─── output
-        └─── error  
-              └─── `foldername` 
-                └─── `filename` error.jpeg
-                └─── ...
-             └─── error.csv
-
-## Limitations
-
-1.  We have not introduced statistics in this tool as it is difficult to predict the number of groups the user would like to compare. The automated output analysis provides tidy tables which can be used in free or commercial software tools for statistical analyses.
-2.  In some rare conditions, and particularly when working with CMs that have a low upstroke velocity, stimulation artifacts might be selected by the software as dV/dt_max values, particularly when the square pulse is long (\> 3 ms) and the access resistance is quite high (\> 30 MOhms).
-3.  BAPTA cannot currently discriminate between normal or diseased action potentials, thus arrhythmic events occurring during phases 1-3 of the cardiac AP (e.g. EADs) are not currently recognised.
-
-## Special thanks
-
-Kudos to Stanislav Syekirin and Florian Pein for [*readABF*](https://CRAN.R-project.org/package=readABF) *package and documentation for it*. Package allows the direct import of ABFs into large data lists and help to solve an issue with extraction of stimulation duration.
+```
+results/run_YYYY-MM-DD_HHMMSS/
+├── run_info.json                 # Exact settings, timing, software version, CLI command
+├── qc_state.json                 # Per-recording status, warnings, manual exclusions & notes
+├── run_report.html               # Standalone offline HTML report
+├── report.pdf                    # A4 portrait lab-notebook PDF report with QC trace grids
+├── plots/
+│   ├── summary_overview.png/.pdf # Multi-panel LS-theme dotplot (cells + mean + SEM)
+│   └── summary_APD90.png/.pdf    # Editable vector PDFs per key parameter
+├── img/<condition>/
+│   ├── <file>_AP_Parameters.png  # 4-panel AP, upstroke zoom, -dV/dt, dV/dt_max zoom
+│   ├── <file>_SS_Selection.png   # APD90 & Ediast time course with SS and BVR windows
+│   ├── <file>_APD_Values.png     # Steady-state APDs across selected percentages
+│   └── <file>_BVR_APD90.png      # Poincaré plot with SD1, SD2, SD1/SD2
+├── analyses/
+│   ├── Combined Mean Values_wide.csv
+│   ├── Combined Mean Values.csv  # Tidy long format for R / GraphPad / Python stats
+│   └── <condition>/
+│       ├── <condition> Mean Values.csv
+│       ├── <condition> Representatives APs.csv
+│       ├── <condition> dV.dt Aligned Representatives APs.csv
+│       ├── <condition> dV.dt & Ediast Aligned Representatives APs.csv
+│       ├── All_Beats/<file>_beats.csv
+│       ├── Ediast/ (or MDP/), Peak/, APA/, dVdt_max/, Negative_dVdt_max/, APD/, RR/
+│       └── Representative_Traces/
+└── error/                        # Only created if any recording fails (error.csv + trace PNGs)
+```
+
+---
+
+## Testing
+
+```bash
+pytest -v
+```
+
+Tests verify synthetic ground-truth AP waveforms (exact APD interpolation, `TTP`, `Triangulation`, `SD1`/`SD2`, pacing-artifact immunity, EAD vs Phase-1 notch separation, steady-state polarization windowing), ABF v1/v2 and CSV/TXT loaders, real `demo_data/` integration runs, QC rebuild, and web API endpoints.
+
+---
+
+## Legacy R Version
+
+The original R Shiny application (`app.R`, `BAPTA.sh`, `scripts/`, `tools/`, `libraries/`) is archived in [`legacy_R/`](legacy_R/).
 
 ## References
-1. [Heijman J, Zaza A, Johnson DM, Rudy Y, Peeters RL, Volders PG, Westra RL. Determinants of beat-to-beat variability of repolarization duration in the canine ventricular myocyte: a computational analysis. PLoS Comput Biol. 2013;9(8):e1003202. doi: 10.1371/journal.pcbi.1003202. Epub 2013 Aug 22. PMID: 23990775; PMCID: PMC3749940.](https://www.ncbi.nlm.nih.gov/pmc/articles/PMC3749940/)
-2. [Altomare C, Bartolucci C, Sala L, Bernardi J, Mostacciuolo G, Rocchetti M, Severi S, Zaza A. IKr Impact on Repolarization and Its Variability Assessed by Dynamic Clamp. Circ Arrhythm Electrophysiol. 2015 Oct;8(5):1265-75. doi: 10.1161/CIRCEP.114.002572. Epub 2015 Jun 23. PMID: 26105569.](https://pubmed.ncbi.nlm.nih.gov/26105569/)
 
-------------------------------------------------------------------------
-
-**TL;DR for non-electrophysiologists: this tool will allow you to get reliable and consistent analyses of triggered APs in an automated way, as long as you have recorded APs correctly ;)**
+1. Heijman J, Zaza A, Johnson DM, Rudy Y, Peeters RL, Volders PG, Westra RL. Determinants of beat-to-beat variability of repolarization duration in the canine ventricular myocyte: a computational analysis. *PLoS Comput Biol*. 2013;9(8):e1003202.
+2. Altomare C, Bartolucci C, Sala L, Bernardi J, Mostacciuolo G, Rocchetti M, Severi S, Zaza A. IKr Impact on Repolarization and Its Variability Assessed by Dynamic Clamp. *Circ Arrhythm Electrophysiol*. 2015;8(5):1265-75.
