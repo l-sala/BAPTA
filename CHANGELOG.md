@@ -26,6 +26,9 @@ Merges the best of a separately corrected Python port (`l-sala/pyBAPTA`) into v2
 - `tools/validate_manuscript.py`: re-analyses all manuscript recordings in about a minute and compares them with the manual measurements and the R results.
 - Tests for the points above, and a GitHub Actions workflow that runs the test suite.
 
+### Changed
+- `README.docx` still described the R version. It is now the Word version of `README.md`, and the R manual has moved unchanged to `legacy_R/README.docx`.
+
 ### Validation
 Median difference from the manual measurements (`manuscript/code/Figure N/All Mean Values Manual.csv`), R version → this version. 692 of 693 recordings are analysed; `21504010` has only 3 sweeps.
 

@@ -173,7 +173,7 @@ The latest results are in [`CHANGELOG.md`](CHANGELOG.md).
 
 ## Legacy R Version
 
-The original R Shiny application (`app.R`, `BAPTA.sh`, `scripts/`, `tools/`, `libraries/`) is archived in [`legacy_R/`](legacy_R/).
+The original R Shiny application (`app.R`, `BAPTA.sh`, `scripts/`, `tools/`, `libraries/`) is archived in [`legacy_R/`](legacy_R/), with its user manual in [`legacy_R/README.docx`](legacy_R/README.docx).
 
 ## References
 
