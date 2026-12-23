@@ -12,7 +12,7 @@ import numpy as np
 import pandas as pd
 import pyabf
 
-from .config import AnalysisConfig, CSV_SEPARATORS, FileFormat
+from .config import AnalysisConfig, CSV_LAYOUTS, FileFormat
 
 logger = logging.getLogger(__name__)
 
@@ -196,50 +196,96 @@ def detect_abf_stimulus(abf: pyabf.ABF, si_ms: float) -> tuple[float | None, flo
 # ---------------------------------------------------------------------------
 
 def _read_delimited_numeric(filepath: Path, min_cols: int = 2) -> pd.DataFrame:
-    """Load a numeric CSV/TXT file with automatic separator and optional header detection."""
-    last_err: Exception | None = None
-    for sep in CSV_SEPARATORS:
-        try:
-            df = pd.read_csv(filepath, sep=sep, header=None, engine="python", comment="#")
-            if df.shape[1] < min_cols or df.empty:
-                continue
-            # Drop completely empty trailing columns (e.g. trailing delimiter)
-            df = df.dropna(axis=1, how="all")
-            if df.shape[1] < min_cols:
-                continue
+    """Load a numeric CSV/TXT file, detecting separator, decimal mark, encoding and header row.
 
-            # Detect optional header row: if row 0 is non-numeric but row 1 is numeric, drop row 0
-            row0_num = pd.to_numeric(df.iloc[0], errors="coerce")
-            if row0_num.isna().any() and len(df) > 1:
-                row1_num = pd.to_numeric(df.iloc[1], errors="coerce")
-                if row1_num.notna().all():
-                    df = df.iloc[1:].reset_index(drop=True)
-
-            # Convert all columns to float
-            out = pd.DataFrame()
-            bad_col = False
-            for idx in range(df.shape[1]):
-                col = pd.to_numeric(df.iloc[:, idx], errors="coerce")
-                if col.isna().mean() > 0.05:
-                    bad_col = True
-                    break
-                out[idx] = col.to_numpy(dtype=float)
-            if bad_col:
-                continue
-
-            # Drop occasional trailing blank rows
-            out = out.dropna(how="any").reset_index(drop=True)
-            if len(out) < 10:
-                continue
-            return out
-        except Exception as exc:
-            last_err = exc
-            continue
-
-    raise ValueError(
-        f"Could not parse {filepath.name} as a numeric table with >= {min_cols} columns"
-        + (f" ({last_err})" if last_err else "")
+    Incomplete rows at the end (sweeps of unequal length) are dropped. A gap anywhere else is an
+    error: silently removing a row would shift every later sample in time.
+    """
+    encoding, lines = _read_first_lines(filepath)
+    sep, decimal, skiprows = _detect_layout(lines, filepath.name, min_cols)
+    df = pd.read_csv(
+        filepath, sep=sep, decimal=decimal, header=None, skiprows=skiprows, comment="#", encoding=encoding
     )
+    # Drop completely empty trailing columns (e.g. trailing delimiter)
+    df = df.dropna(axis=1, how="all")
+    if df.shape[1] < min_cols:
+        raise ValueError(f"Could not parse {filepath.name}: fewer than {min_cols} columns contain numbers")
+    out = df.apply(pd.to_numeric, errors="coerce").astype(float)
+    out.columns = range(out.shape[1])
+
+    complete = np.flatnonzero(out.notna().all(axis=1))
+    if len(complete) < 10:
+        raise ValueError(f"Could not parse {filepath.name}: fewer than 10 complete rows of numbers")
+    out = out.iloc[: complete[-1] + 1]
+    gaps = np.flatnonzero(out.isna().any(axis=1))
+    if len(gaps):
+        raise ValueError(
+            f"{filepath.name} has missing or non-numeric values in {len(gaps)} row(s), "
+            f"the first at data row {gaps[0] + 1}"
+        )
+    return out
+
+
+def _read_first_lines(filepath: Path, n_lines: int = 50) -> tuple[str, list[str]]:
+    """Return (encoding, first lines). Falls back to Latin-1 when the file is not UTF-8."""
+    try:
+        # Decode the whole file: a non-UTF-8 character may come after the first lines
+        with open(filepath, encoding="utf-8-sig") as f:
+            lines = [line for i, line in enumerate(f) if i < n_lines]
+        return "utf-8-sig", lines
+    except UnicodeDecodeError:
+        with open(filepath, encoding="latin-1") as f:
+            return "latin-1", [line for _, line in zip(range(n_lines), f)]
+
+
+def _detect_layout(lines: list[str], name: str, min_cols: int) -> tuple[str, str, int]:
+    """Return (separator, decimal mark, number of lines to skip) from the first lines of a file.
+
+    A layout fits when every row has the same number of columns, a numeric time, and numeric or
+    empty voltages. The first line that is neither blank nor a # comment may be a header.
+    """
+    numbered = [(i, line.split("#")[0].strip("\r\n")) for i, line in enumerate(lines)]
+    numbered = [(i, line) for i, line in numbered if line.strip()]
+    for sep, decimal in CSV_LAYOUTS:
+        rows = [_split_row(line, sep, decimal) for _, line in numbered]
+        if _is_numeric_table(rows, min_cols):
+            return sep, decimal, 0
+        if _is_numeric_table(rows[1:], min_cols):
+            return sep, decimal, numbered[0][0] + 1
+    raise ValueError(
+        f"Could not parse {name} as a numeric table with >= {min_cols} columns: expected time "
+        "followed by voltage, separated by comma, semicolon, tab or space"
+    )
+
+
+def _split_row(line: str, sep: str, decimal: str) -> list[float | None]:
+    """Split a line into numbers; empty cells become NaN and text becomes None."""
+    row: list[float | None] = []
+    for cell in line.split() if sep == r"\s+" else line.split(sep):
+        cell = cell.strip().strip('"')
+        try:
+            # With a decimal comma, a point would be a thousands separator: not supported
+            if decimal == "," and "." in cell:
+                row.append(None)
+            else:
+                row.append(float(cell.replace(decimal, ".")) if cell else float("nan"))
+        except ValueError:
+            row.append(None)
+    return row
+
+
+def _is_numeric_table(rows: list[list[float | None]], min_cols: int) -> bool:
+    if not rows or len(rows[0]) < min_cols:
+        return False
+    return all(len(r) == len(rows[0]) and None not in r and not np.isnan(r[0]) for r in rows)
+
+
+def _sampling_interval(time_ms: np.ndarray, name: str) -> float:
+    """Return the sampling interval (ms), checking that time increases on every row."""
+    steps = np.diff(time_ms)
+    if len(steps) == 0 or not np.all(steps > 0):
+        raise ValueError(f"{name} has non-increasing timestamps: the first column must be time")
+    return float(np.median(steps))
 
 
 # ---------------------------------------------------------------------------
@@ -320,12 +366,7 @@ def load_paced_recording(
     # CSV / TXT
     df = _read_delimited_numeric(fp, min_cols=2)
     time_ms = df.iloc[:, 0].to_numpy(dtype=float) * config.time_scale_to_ms
-    if len(time_ms) < 2:
-        raise ValueError(f"{fp.name} has fewer than 2 time samples")
-    diffs = np.diff(time_ms)
-    si_ms = float(np.median(diffs[diffs > 0])) if np.any(diffs > 0) else 0.0
-    if si_ms <= 0:
-        raise ValueError(f"{fp.name} has non-increasing timestamps")
+    si_ms = _sampling_interval(time_ms, fp.name)
     sweeps_mv = df.iloc[:, 1:].to_numpy(dtype=float)
 
     stim_start_ms = None
@@ -391,10 +432,7 @@ def load_spontaneous_recording(
     df = _read_delimited_numeric(fp, min_cols=2)
     time_ms = df.iloc[:, 0].to_numpy(dtype=float) * config.time_scale_to_ms
     voltage_mv = df.iloc[:, 1].to_numpy(dtype=float)
-    diffs = np.diff(time_ms)
-    si_ms = float(np.median(diffs[diffs > 0])) if np.any(diffs > 0) else 0.0
-    if si_ms <= 0:
-        raise ValueError(f"{fp.name} has non-increasing timestamps")
+    si_ms = _sampling_interval(time_ms, fp.name)
     return SpontaneousRecording(
         filepath=fp,
         condition=condition,

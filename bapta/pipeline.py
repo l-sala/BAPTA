@@ -189,16 +189,17 @@ def _export_condition_aligned_representatives(
     if not traces:
         return
 
-    # Common time grid using the coarsest sampling interval and shortest common duration
+    # Common time grid using the coarsest sampling interval and the longest duration. Shorter
+    # traces are left blank after their end, so one short recording does not cut the others.
     si_max = max(float(np.median(np.diff(t))) for _, t, _, _ in traces if len(t) > 1)
-    t_end = min(float(t[-1]) for _, t, _, _ in traces)
+    t_end = max(float(t[-1]) for _, t, _, _ in traces)
     if si_max <= 0 or t_end <= 0:
         return
     common_t = np.arange(0.0, t_end + 1e-9, si_max)
 
     raw_cols: dict[str, Any] = {"Time (ms)": common_t}
     for stem, t, v, _ in traces:
-        raw_cols[stem] = np.interp(common_t, t, v)
+        raw_cols[stem] = np.interp(common_t, t, v, right=np.nan)
     pd.DataFrame(raw_cols).to_csv(cond_dir / f"{cond} Representatives APs.csv", index=False)
 
     # Align traces by dV/dt_max time

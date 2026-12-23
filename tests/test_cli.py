@@ -16,7 +16,7 @@ def test_cli_version_preflight_analyze_and_rebuild(tmp_path: Path):
     """Subprocess end-to-end verification of `python -m bapta` subcommands."""
     ver = subprocess.run([sys.executable, "-m", "bapta", "--version"], capture_output=True, text=True, cwd=ROOT)
     assert ver.returncode == 0
-    assert "2.0.0" in ver.stdout
+    assert "2.1.0" in ver.stdout
 
     pf = subprocess.run(
         [sys.executable, "-m", "bapta", "preflight", "--data", "demo_data/paced/gp_paced", "--mode", "paced", "--json"],

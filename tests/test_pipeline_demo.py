@@ -137,6 +137,16 @@ def test_mixed_valid_corrupt_heterogeneous_rates_and_cancel(tmp_path: Path):
     assert set(aligned.columns) == {"Time (ms)", "a_5khz", "b_10khz"}
     assert len(aligned) > 100
 
+    # The table spans the longest recording; the shorter one is blank after its end
+    combined = pd.read_csv(out_dir / "analyses/mixed_rates/mixed_rates Representatives APs.csv")
+    ends = {}
+    for stem in ("a_5khz", "b_10khz"):
+        rep = pd.read_csv(out_dir / f"analyses/mixed_rates/Representative_Traces/{stem} Representative_Traces.csv")
+        ends[stem] = rep.iloc[:, 0].max()
+        last = combined.loc[combined[stem].notna(), "Time (ms)"].max()
+        assert abs(last - ends[stem]) <= 0.2
+    assert min(ends.values()) < max(ends.values())
+
     # Test cancellation mid-run
     cancel_ev = threading.Event()
 

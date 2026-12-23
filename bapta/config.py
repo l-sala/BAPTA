@@ -10,7 +10,14 @@ from typing import Any
 
 AVAILABLE_APD_VALUES: tuple[int, ...] = (5, 10, 20, 30, 40, 50, 60, 70, 75, 80, 85, 90, 95)
 DEFAULT_APD_VALUES: tuple[int, ...] = (10, 30, 50, 70, 90)
-CSV_SEPARATORS: tuple[str, ...] = (",", ";", "\t", r"\s+")
+# (separator, decimal mark) pairs for CSV/TXT files, tried in this order. Semicolon and tab come
+# before comma so that a decimal comma ("0,0002;-80,1") is never mistaken for a separator.
+CSV_LAYOUTS: tuple[tuple[str, str], ...] = (
+    (";", "."), (";", ","),
+    ("\t", "."), ("\t", ","),
+    (",", "."),
+    (r"\s+", "."), (r"\s+", ","),
+)
 
 
 class RecordingMode(str, Enum):

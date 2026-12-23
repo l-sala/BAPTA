@@ -233,6 +233,43 @@ def test_sd1_and_sd2_exact_heijman_formula_and_edge_cases():
     assert np.isfinite(bvr_2.sd1_ms)
 
 
+def test_bvr_does_not_pair_beats_across_a_missing_sweep():
+    """Sweeps 1, 2, 3, 5, 6 give 3 adjacent pairs: 3 and 5 are not consecutive beats."""
+    t = np.arange(0.0, 300.0, 0.5)
+    cfg = AnalysisConfig(apd_values=(30, 90))
+    apds = {1: 100.0, 2: 102.0, 3: 104.0, 5: 150.0, 6: 152.0}
+    beats = []
+    for sweep, apd90 in apds.items():
+        v = _make_synthetic_ap(t, apd50=apd90 * 0.5, apd90=apd90)
+        beats.append(measure_single_ap(sweep, t, v, -80.0, int(np.argmax(v)), cfg))
+
+    bvr = compute_bvr(beats, list(apds))
+    assert bvr.n_pairs == 3
+    # Every adjacent pair differs by 2 ms; the 46 ms jump across the gap must not count
+    assert bvr.sd1_ms == pytest.approx(2.0 / math.sqrt(2.0), rel=0.05)
+
+    isolated = compute_bvr([beats[0], beats[2]], [1, 3])
+    assert isolated.n_pairs == 0
+    assert np.isnan(isolated.sd1_ms)
+
+
+def test_alternate_sweeps_without_ap_are_flagged():
+    """With 2:1 capture no two beats are adjacent: SD1/SD2 are blank and the cell needs review."""
+    t = np.arange(0.0, 400.0, 0.2)
+    ap = _make_synthetic_ap(t)
+    silent = np.full_like(t, -80.0)
+    rec = PacedRecording(
+        filepath=Path("alternate.abf"), condition="c", time_ms=t,
+        sweeps_mv=np.column_stack([ap, silent] * 10), si_ms=0.2,
+        stim_start_ms=15.0, stim_end_ms=18.0, stim_source="abf_epochs_step",
+    )
+    res = analyze_paced_recording(rec, AnalysisConfig(sweeps=5, sweeps_sd=8))
+    assert res.bvr.n_pairs == 0
+    assert np.isnan(res.summary["SD1 (ms)"])
+    assert res.qc_status == "review"
+    assert any("without an AP" in w for w in res.qc_warnings)
+
+
 def test_steady_state_rejects_depolarized_window():
     """Steady-state selector must verify ALL beats in a window are polarized, not just the first."""
     t = np.arange(0.0, 300.0, 0.5)

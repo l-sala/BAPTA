@@ -749,12 +749,18 @@ def compute_bvr(beats: list[BeatResult], sweeps_selected: list[int]) -> BVRResul
     For M contiguous beats (K = M - 1 consecutive pairs):
         SD1 = sum(|APD_{n+1} - APD_n|) / (K * sqrt(2))
         SD2 = sum(|APD_n + APD_{n+1} - 2 * mean(APD)|) / (K * sqrt(2))
+
+    Beat-to-beat variability is only defined between adjacent beats, so two beats separated by
+    a missing one (a sweep without an AP, or without a finite APD90) do not form a pair.
     """
     by_sweep = {b.sweep: b for b in beats}
     ordered = [by_sweep[s] for s in sweeps_selected if s in by_sweep]
     valid = [(b.sweep, b.apds_ms.get(90, float("nan"))) for b in ordered if np.isfinite(b.apds_ms.get(90, float("nan")))]
 
-    if len(valid) < 2:
+    sweeps = np.array([s for s, _ in valid], dtype=int)
+    adjacent = np.diff(sweeps) == 1
+
+    if not adjacent.any():
         return BVRResult(
             sd1_ms=float("nan"),
             sd2_ms=float("nan"),
@@ -766,8 +772,8 @@ def compute_bvr(beats: list[BeatResult], sweeps_selected: list[int]) -> BVRResul
         )
 
     vals = np.array([v for _, v in valid], dtype=float)
-    apd_n = vals[:-1]
-    apd_n1 = vals[1:]
+    apd_n = vals[:-1][adjacent]
+    apd_n1 = vals[1:][adjacent]
     k = len(apd_n)
     denom = k * math.sqrt(2.0)
 
@@ -859,6 +865,12 @@ def _summarize_recording(
     if len(beats) < config.sweeps_sd:
         warnings.append(
             f"Only {len(beats)} beats available for BVR (requested {config.sweeps_sd}; used {bvr.n_pairs} pairs)."
+        )
+
+    if bvr.n_pairs < len(bvr.sweeps) - 1:
+        warnings.append(
+            f"Sweeps without an AP interrupt the BVR window: SD1/SD2 use {bvr.n_pairs} adjacent pairs "
+            f"instead of {len(bvr.sweeps) - 1}."
         )
 
     qc_status = "review" if warnings else "good"

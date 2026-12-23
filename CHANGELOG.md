@@ -2,6 +2,45 @@
 
 All notable changes to BAPTA are documented here.
 
+## [2.1.0] — 2026-12-23
+
+Merges the best of a separately corrected Python port (`l-sala/pyBAPTA`) into v2.0, after comparing both with the R results and the manual measurements on the 693 manuscript recordings.
+
+### Fixed
+- **SD1/SD2 no longer pair beats across a missing one.** When a sweep had no AP, the beats before and after it were treated as consecutive. Only adjacent sweeps now form a pair, and a recording whose BVR window is interrupted is marked for review. Four hiPSC-CM recordings change:
+
+  | Recording | Pairs | SD1 (ms) | SD2 (ms) |
+  |---|---|---|---|
+  | `21728019` | 30 → 24 | 23.30 → 22.54 | 23.76 → 20.62 |
+  | `21728026` | 30 → 15 | 26.54 → 47.33 | 48.14 → 47.56 |
+  | `21728027` | 30 → 0 | 2.24 → blank | 2.05 → blank |
+  | `21621061` | 30 → 25 | 32.99 → 28.80 | 29.15 → 23.90 |
+
+- **CSV/TXT files with a decimal comma** (`0,0002;-80,1`, the default export in many European locales) are now read, with semicolon, tab or space as separator. The layout is chosen only if every one of the first 50 rows fits it.
+- **CSV/TXT rows with missing values** in the middle of a recording were silently removed, shifting all later samples in time. They now raise an error naming the first row. Incomplete rows at the end (sweeps of unequal length) are still dropped.
+- **CSV/TXT time columns** must increase on every row. Repeated or decreasing times used to be accepted.
+- **CSV/TXT headers that are not UTF-8** (e.g. `µ` saved by older Windows software) no longer stop the import.
+- **Combined and aligned representative traces** were cut to the shortest recording of the condition. They now span the longest one, and shorter traces are blank after their end.
+
+### Added
+- `tools/validate_manuscript.py`: re-analyses all manuscript recordings in about a minute and compares them with the manual measurements and the R results.
+- Tests for the points above, and a GitHub Actions workflow that runs the test suite.
+
+### Validation
+Median difference from the manual measurements (`manuscript/code/Figure N/All Mean Values Manual.csv`), R version → this version. 692 of 693 recordings are analysed; `21504010` has only 3 sweeps.
+
+| Dataset (files measured by hand) | Ediast | APA | dV/dt max | APD50 | APD90 |
+|---|---|---|---|---|---|
+| Mouse nodal (24) | 0.8 → 1.0% | 1.7 → 2.0% | 21.7 → 21.0% | 2.3 → 1.3% | 1.8 → 2.1% |
+| Human atrial (21) | 0.7 → 0.6% | 0.8 → 0.4% | 4.6 → 1.9% | 1.4 → 0.9% | 2.8 → 1.6% |
+| Rat (328–331) | 0.4 → 0.3% | 0.7 → 0.7% | 2.3 → 2.9% | 2.7 → 2.8% | 2.5 → 2.5% |
+| Guinea pig (84) | 0.2 → 0.3% | – | 8.5 → 7.5% | 5.9 → 5.8% | 5.2 → 4.7% |
+| hiPSC-CMs (38) | 0.3 → 0.7% | 0.2 → 0.4% | 5.5 → 6.7% | 1.0 → 1.6% | 1.2 → 1.8% |
+
+- **`-dV/dt max`:** manual values exist only for hiPSC-CMs, where the median difference falls from 667% (R measured the stimulus) to 5.2%.
+- **Mouse nodal `-dV/dt max`** is about -2.5 V/s, against -9.2 V/s in R. The R value is mostly recording noise: at 20 kHz the unsmoothed derivative already reaches about -6 V/s during quiet diastole. With 1, 2 and 4 ms smoothing the repolarization gives -2.4, -2.1 and -2.0 V/s.
+- **Kept from v2.0:** stimulus detection, steady-state selection, interpolated APDs and smoothed `-dV/dt max`. On the same sweeps the two versions agree for nearly all recordings, except for nodal and some guinea pig `-dV/dt max`.
+
 ## [2.0.0] — 2026-12-16
 
 Major overhaul aligning BAPTA with the lab's current software tools (`ECC`, `CultureMeter`, `AUTOMEA`, and `themes` / `LS theme`). The original 2023 R Shiny codebase is preserved unchanged in `legacy_R/` for manuscript reproducibility.

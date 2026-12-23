@@ -103,10 +103,12 @@ Underscore-separated tokens (`Species_Condition_Frequency`) are automatically pa
 
 ### CSV / TXT Format
 
-Delimiters (`,`, `;`, tab, whitespace) and optional header rows are detected automatically:
+Delimiters (`,`, `;`, tab, whitespace), decimal marks (`.` or `,`) and an optional header row are detected automatically:
 
 - **Spontaneous (gap-free):** 2 columns — `Time (s or ms)`, `Voltage (mV)`
 - **Paced:** ≥ 2 columns — `Time (s or ms)`, `Sweep 1 (mV)`, `Sweep 2 (mV)`, ...
+
+Time must increase on every row. Incomplete rows at the end of the file are dropped; missing values elsewhere stop the import of that file with a message naming the row. Files with a decimal comma must use `;`, tab or space as delimiter.
 
 ---
 
@@ -158,6 +160,14 @@ pytest -v
 ```
 
 Tests verify synthetic ground-truth AP waveforms (exact APD interpolation, `TTP`, `Triangulation`, `SD1`/`SD2`, pacing-artifact immunity, EAD vs Phase-1 notch separation, steady-state polarization windowing), ABF v1/v2 and CSV/TXT loaders, real `demo_data/` integration runs, QC rebuild, and web API endpoints.
+
+To compare BAPTA with the manual measurements and the original R results on all 693 manuscript recordings (about a minute, needs `manuscript/`):
+
+```bash
+python tools/validate_manuscript.py
+```
+
+The latest results are in [`CHANGELOG.md`](CHANGELOG.md).
 
 ---
 

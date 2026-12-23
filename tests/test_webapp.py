@@ -36,7 +36,7 @@ def test_webapp_preflight_run_qc_and_delete(tmp_path: Path):
     client = flask_app.test_client()
 
     boot = client.get("/api/bootstrap").get_json()
-    assert boot["version"] == "2.0.0"
+    assert boot["version"] == "2.1.0"
     assert len(boot["demo_folders"]) == 2
 
     payload = {
